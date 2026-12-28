@@ -140,19 +140,18 @@ def parse_learn_response(data: bytes) -> bytes:
 def parse_sensor_response(data: bytes) -> SensorReading:
     """Return the readings from a sensor response.
 
-    After the header, the payload is the command, a reserved byte, the humidity and
-    the temperature in units of 0.1, the illuminance in lx, each 2 bytes big-endian,
-    and a reliability byte that scales 0-255 to 0-100 %.
+    The payload is the command, a reserved byte, the humidity and the temperature in
+    units of 0.1, the illuminance in lx, each 2 bytes big-endian, and a reliability
+    byte that scales 0-255 to 0-100 %.
     """
-    # The CRC and the command byte are not checked, unlike the other responses: no
-    # sensor response captured from a device has been checked against them yet.
-    if len(data) < 12 or data[0] != FRAME_START:
-        raise Wfirex4ProtocolError(f"Invalid sensor response: {data.hex()}")
+    payload = parse_frame(data, CMD_SENSOR)
+    if len(payload) < 9:
+        raise Wfirex4ProtocolError(f"Short sensor response: {data.hex()}")
     return SensorReading(
-        temperature=int.from_bytes(data[7:9], "big") / 10,
-        humidity=int.from_bytes(data[5:7], "big") / 10,
-        light=int.from_bytes(data[9:11], "big"),
-        reliability=round(data[11] / 255 * 100),
+        temperature=int.from_bytes(payload[4:6], "big") / 10,
+        humidity=int.from_bytes(payload[2:4], "big") / 10,
+        light=int.from_bytes(payload[6:8], "big"),
+        reliability=round(payload[8] / 255 * 100),
     )
 
 

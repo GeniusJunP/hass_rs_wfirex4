@@ -147,17 +147,46 @@ def test_wave_to_timings(wave, timings):
     assert wave_to_timings(bytes(wave)) == timings
 
 
-def test_sensor_response_yields_the_readings():
-    # 45.6 %, 22.4 C, 120 lx, reliability 204 of 255
-    payload = bytes.fromhex("1800" "01c8" "00e0" "0078" "cc")
-
-    assert parse_sensor_response(build_frame(payload)) == SensorReading(
-        temperature=22.4, humidity=45.6, light=120, reliability=80
-    )
+# Sensor responses captured from two RS-WFIREXU, which have no humidity or light
+# sensor, at 13.1 C and 28.1 C.
+SENSOR_RESPONSE_13_1 = bytes.fromhex("aa00091800000000830000ffb0")
+SENSOR_RESPONSE_28_1 = bytes.fromhex("aa00091800000001190000ff87")
 
 
-@pytest.mark.parametrize("data", [b"", bytes.fromhex("aa0001"), bytes(13)])
-def test_short_or_unframed_sensor_response_is_rejected(data):
+@pytest.mark.parametrize(
+    ("data", "reading"),
+    [
+        (
+            SENSOR_RESPONSE_13_1,
+            SensorReading(temperature=13.1, humidity=0.0, light=0, reliability=100),
+        ),
+        (
+            SENSOR_RESPONSE_28_1,
+            SensorReading(temperature=28.1, humidity=0.0, light=0, reliability=100),
+        ),
+        (
+            # 45.6 %, 22.4 C, 120 lx, reliability 204 of 255
+            build_frame(bytes.fromhex("1800" "01c8" "00e0" "0078" "cc")),
+            SensorReading(temperature=22.4, humidity=45.6, light=120, reliability=80),
+        ),
+    ],
+)
+def test_sensor_response_yields_the_readings(data, reading):
+    assert parse_sensor_response(data) == reading
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"",
+        bytes.fromhex("aa0001"),
+        bytes(13),
+        SENSOR_RESPONSE_13_1[:-1] + b"\x00",
+        build_frame(bytes.fromhex("1100" "0000" "0083" "0000" "ff")),
+        build_frame(bytes.fromhex("1800" "0000" "0083")),
+    ],
+)
+def test_malformed_sensor_response_is_rejected(data):
     with pytest.raises(Wfirex4ProtocolError):
         parse_sensor_response(data)
 
