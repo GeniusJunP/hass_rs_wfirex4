@@ -1,5 +1,6 @@
 {
   "config": {
+    "flow_title": "{name}",
     "step": {
       "user": {
         "title": "Add RS-WFIREX4 Device",
@@ -14,8 +15,12 @@
         }
       }
     },
+    "error": {
+      "cannot_connect": "Failed to connect to the device."
+    },
     "abort": {
-      "not_RS-WFIREX4": "This device does not appear to be a RS-WFIREX4."
+      "already_configured": "Device is already configured.",
+      "cannot_connect": "Failed to connect to the device."
     }
   },
   "options": {
@@ -29,6 +34,29 @@
           "humi_offset": "Humidity Offset"
         }
       }
+    }
+  },
+  "exceptions": {
+    "invalid_code": {
+      "message": "Invalid code: {error}"
+    },
+    "device_required": {
+      "message": "Command {command} is not a code; give the device it was learned for."
+    },
+    "command_not_found": {
+      "message": "Command {command} is not learned for device {device}."
+    },
+    "send_failed": {
+      "message": "Failed to send {command}: {error}"
+    },
+    "learn_requires_device": {
+      "message": "Give the device and the command to learn."
+    },
+    "learn_failed": {
+      "message": "Failed to learn {commands}: {error}"
+    },
+    "emit_failed": {
+      "message": "Failed to send the IR command: {error}"
     }
   }
 }

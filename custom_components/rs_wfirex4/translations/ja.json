@@ -1,5 +1,6 @@
 {
   "config": {
+    "flow_title": "{name}",
     "step": {
       "user": {
         "title": "RS-WFIREX4 デバイスの追加",
@@ -14,8 +15,12 @@
         }
       }
     },
+    "error": {
+      "cannot_connect": "デバイスに接続できませんでした。"
+    },
     "abort": {
-      "not_RS-WFIREX4": "このデバイスは RS-WFIREX4 ではありません。"
+      "already_configured": "このデバイスはすでに設定されています。",
+      "cannot_connect": "デバイスに接続できませんでした。"
     }
   },
   "options": {
@@ -29,6 +34,29 @@
           "humi_offset": "湿度オフセット"
         }
       }
+    }
+  },
+  "exceptions": {
+    "invalid_code": {
+      "message": "コードが不正です: {error}"
+    },
+    "device_required": {
+      "message": "{command} はコードではありません。学習したデバイスを指定してください。"
+    },
+    "command_not_found": {
+      "message": "デバイス {device} にコマンド {command} は学習されていません。"
+    },
+    "send_failed": {
+      "message": "{command} を送信できませんでした: {error}"
+    },
+    "learn_requires_device": {
+      "message": "学習するデバイスとコマンドを指定してください。"
+    },
+    "learn_failed": {
+      "message": "{commands} を学習できませんでした: {error}"
+    },
+    "emit_failed": {
+      "message": "赤外線コマンドを送信できませんでした: {error}"
     }
   }
 }
