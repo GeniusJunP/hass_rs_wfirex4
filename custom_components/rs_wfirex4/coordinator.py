@@ -16,9 +16,10 @@ from .protocol import SensorReading, Wfirex4Error
 
 _LOGGER = logging.getLogger(__name__)
 
-# The waits before the retries within one update, so that one missed response does
+# A failed request is retried within the update, so that one missed response does
 # not make the sensors unavailable until the next update.
-RETRY_DELAYS = (0.5, 1.0)
+ATTEMPTS = 3
+RETRY_DELAY = 1.0
 
 
 class Wfirex4Coordinator(DataUpdateCoordinator[SensorReading]):
@@ -40,16 +41,15 @@ class Wfirex4Coordinator(DataUpdateCoordinator[SensorReading]):
         self._humi_offset: float = entry.options[CONF_HUMI_OFFSET]
 
     async def _async_update_data(self) -> SensorReading:
-        for delay in RETRY_DELAYS:
+        for attempt in range(1, ATTEMPTS + 1):
+            if attempt > 1:
+                await asyncio.sleep(RETRY_DELAY)
             try:
                 return self._calibrate(await self._client.async_fetch_sensor())
             except Wfirex4Error as err:
-                _LOGGER.debug("Retrying in %s s: %s", delay, err)
-                await asyncio.sleep(delay)
-        try:
-            return self._calibrate(await self._client.async_fetch_sensor())
-        except Wfirex4Error as err:
-            raise UpdateFailed(str(err)) from err
+                _LOGGER.debug("Attempt %s of %s failed: %s", attempt, ATTEMPTS, err)
+                error = err
+        raise UpdateFailed(str(error)) from error
 
     def _calibrate(self, reading: SensorReading) -> SensorReading:
         return replace(
