@@ -150,8 +150,7 @@ class Wfirex4Remote(Wfirex4Entity, RemoteEntity):
                 translation_domain=DOMAIN, translation_key="learn_requires_device"
             )
 
-        failed: list[str] = []
-        first_error: Wfirex4ProtocolError | None = None
+        failed: list[tuple[str, Wfirex4ProtocolError]] = []
         for name in names:
             try:
                 code: Code = await self._async_learn(name)
@@ -164,20 +163,20 @@ class Wfirex4Remote(Wfirex4Entity, RemoteEntity):
                     translation_placeholders={"commands": name, "error": str(err)},
                 ) from err
             except Wfirex4ProtocolError as err:
-                failed.append(name)
-                first_error = first_error or err
+                failed.append((name, err))
                 continue
             await self._commands.async_add(device, name, code)
 
-        if first_error is not None:
+        if failed:
+            error = failed[0][1]
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="learn_failed",
                 translation_placeholders={
-                    "commands": ", ".join(failed),
-                    "error": str(first_error),
+                    "commands": ", ".join(name for name, _ in failed),
+                    "error": str(error),
                 },
-            ) from first_error
+            ) from error
 
     async def _async_learn(self, name: str) -> str:
         async_create(

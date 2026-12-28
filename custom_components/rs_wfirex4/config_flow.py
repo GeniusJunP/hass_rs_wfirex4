@@ -1,5 +1,6 @@
 """Config flow and options flow of the RS-WFIREX4 integration."""
 
+import logging
 from typing import Any
 
 import probatio
@@ -18,6 +19,8 @@ from .client import Wfirex4Client
 from .const import CONF_HUMI_OFFSET, CONF_TEMP_OFFSET, DEFAULT_OPTIONS, DOMAIN
 from .helpers import default_name
 from .protocol import Wfirex4Error
+
+_LOGGER = logging.getLogger(__name__)
 
 OPTION_FIELDS = {
     probatio.Optional(
@@ -45,7 +48,8 @@ async def _async_can_connect(host: str) -> bool:
     """Return whether an RS-WFIREX4 answers at the host."""
     try:
         await Wfirex4Client(host).async_fetch_sensor()
-    except Wfirex4Error:
+    except Wfirex4Error as err:
+        _LOGGER.warning("No RS-WFIREX4 answers at %s: %s", host, err)
         return False
     return True
 
