@@ -4,11 +4,14 @@ import pytest
 from infrared_protocols.commands.fujitsu_ac import FujitsuAcCommand, FujitsuAcMode
 from infrared_protocols.commands.panasonic_ac import PanasonicAcCommand, PanasonicAcMode
 from rs_wfirex4_protocol import (
+    SensorReading,
     Wfirex4ProtocolError,
     build_frame,
     build_send_frame,
+    code_to_wave,
     parse_learn_response,
     parse_send_response,
+    parse_sensor_response,
     timings_to_wave,
     wave_to_timings,
 )
@@ -142,3 +145,50 @@ def test_timings_to_wave(timings, wave):
 )
 def test_wave_to_timings(wave, timings):
     assert wave_to_timings(bytes(wave)) == timings
+
+
+def test_sensor_response_yields_the_readings():
+    # 45.6 %, 22.4 C, 120 lx, reliability 204 of 255
+    payload = bytes.fromhex("1800" "01c8" "00e0" "0078" "cc")
+
+    assert parse_sensor_response(build_frame(payload)) == SensorReading(
+        temperature=22.4, humidity=45.6, light=120, reliability=80
+    )
+
+
+@pytest.mark.parametrize("data", [b"", bytes.fromhex("aa0001"), bytes(13)])
+def test_short_or_unframed_sensor_response_is_rejected(data):
+    with pytest.raises(Wfirex4ProtocolError):
+        parse_sensor_response(data)
+
+
+@pytest.mark.parametrize(
+    ("code", "wave"),
+    [
+        ("b64:IBEE", bytes([32, 17, 4])),
+        # The padding of base64 may be left out.
+        ("b64:IBE", bytes([32, 17])),
+        ("20110404" * 4, bytes([32, 17, 4, 4] * 4)),
+    ],
+)
+def test_code_yields_its_waveform(code, wave):
+    assert code_to_wave(code) == wave
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Power",
+        # Hex digits shorter than 32, or in upper case, are a command name.
+        "20110404",
+        "20110404" * 3 + "2011040A",
+    ],
+)
+def test_command_name_is_not_a_code(name):
+    assert code_to_wave(name) is None
+
+
+@pytest.mark.parametrize("code", ["b64:I", "2011040" * 5])
+def test_malformed_code_is_rejected(code):
+    with pytest.raises(ValueError):
+        code_to_wave(code)

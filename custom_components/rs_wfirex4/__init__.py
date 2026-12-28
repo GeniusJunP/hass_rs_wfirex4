@@ -1,171 +1,88 @@
-"""rs_wfirex4 integration entrypoints."""
+"""The RS-WFIREX4 integration."""
 
-from __future__ import annotations
+from dataclasses import dataclass
 
-import logging
-from datetime import timedelta
-
-from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
-from homeassistant.const import CONF_HOST, CONF_MAC, CONF_NAME
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_HOST, CONF_MAC, CONF_NAME, Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.device_registry import format_mac
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.device_registry import DeviceInfo, format_mac
 
 from .client import Wfirex4Client
-from .codes import CodeStore
-from .const import DOMAIN
-from .helpers import build_default_name_with_mac, build_device_info, test_connection
-from .sensor import Wfirex4Fetcher
+from .commands import LearnedCommands
+from .const import DEFAULT_OPTIONS
+from .coordinator import Wfirex4Coordinator
+from .helpers import build_device_info, default_name
 
-_LOGGER = logging.getLogger(__name__)
-
-PLATFORMS = ["sensor", "remote", "button", "infrared"]
+PLATFORMS = [Platform.SENSOR, Platform.REMOTE, Platform.BUTTON, Platform.INFRARED]
 
 
-async def async_setup(hass: HomeAssistant, config: dict):
-    """Set up the integration via YAML (import flow)."""
-    if DOMAIN not in config:
-        return True
+@dataclass(frozen=True, slots=True)
+class Wfirex4Data:
+    """The objects of one loaded config entry, made anew at each setup."""
 
-    for entry_conf in config[DOMAIN]:
-        hass.async_create_task(
-            hass.config_entries.flow.async_init(
-                DOMAIN,
-                context={"source": SOURCE_IMPORT},
-                data=entry_conf,
-            )
-        )
-
-    return True
+    mac: str
+    name: str
+    device_info: DeviceInfo
+    # The device registry id of the RS-WFIREX4, which the learned remotes are via.
+    device_id: str
+    client: Wfirex4Client
+    coordinator: Wfirex4Coordinator
+    commands: LearnedCommands
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
-    """Set up config entry with connection check BEFORE forwarding platforms."""
+type Wfirex4ConfigEntry = ConfigEntry[Wfirex4Data]
 
-    hass.data.setdefault(
-        DOMAIN,
-        {
-            "clients": {},
-            "codes": {},
-            "coordinators": {},
-            "fetchers": {},
-            "remotes": {},
-        },
+
+async def async_setup_entry(hass: HomeAssistant, entry: Wfirex4ConfigEntry) -> bool:
+    """Set up a config entry."""
+    mac = format_mac(entry.data[CONF_MAC])
+    name = entry.data.get(CONF_NAME) or default_name(mac)
+
+    client = Wfirex4Client(entry.data[CONF_HOST])
+    coordinator = Wfirex4Coordinator(hass, entry, client)
+    await coordinator.async_config_entry_first_refresh()
+
+    commands = LearnedCommands(hass, client, mac)
+    await commands.async_load()
+
+    device_info = build_device_info(mac, name)
+    device = dr.async_get(hass).async_get_or_create_from_info(
+        config_entry_id=entry.entry_id, device_info=device_info
     )
 
-    host = entry.data.get(CONF_HOST, "")
-    mac = format_mac(entry.data.get(CONF_MAC, ""))
-
-    # -----------------------
-    # 1. Check connection
-    # -----------------------
-    try:
-        reachable_host = await test_connection(hass, host, mac)
-    except Exception as err:
-        _LOGGER.exception("Unexpected error during pre-setup connection test")
-        raise ConfigEntryNotReady from err
-
-    if not reachable_host:
-        # Home Assistant は自動リトライするので OK
-        raise ConfigEntryNotReady("Device not reachable during setup")
-
-    # -----------------------
-    # 2. Save if IP changed
-    # -----------------------
-    if reachable_host != host:
-        new_data = {**entry.data, CONF_HOST: reachable_host}
-        hass.config_entries.async_update_entry(entry, data=new_data)
-        host = reachable_host
-        _LOGGER.info("Updated host for %s to %s", entry.entry_id, host)
-
-    # Save entry data for platforms (remote/sensor).
-    # Use the latest host value so platforms (especially remote) don't use stale IP.
-    hass.data[DOMAIN][entry.entry_id] = {**entry.data, CONF_HOST: host}
-
-    # All platforms of a device share one client, which serializes the commands.
-    client = hass.data[DOMAIN]["clients"].get(mac)
-    if client:
-        client.host = host
-    else:
-        client = hass.data[DOMAIN]["clients"][mac] = Wfirex4Client(host)
-
-    # The buttons of the learned remotes refer to this device by its id.
-    dr.async_get(hass).async_get_or_create(
-        config_entry_id=entry.entry_id,
-        **build_device_info(mac, entry.data.get(CONF_NAME, build_default_name_with_mac(mac))),
+    entry.runtime_data = Wfirex4Data(
+        mac=mac,
+        name=name,
+        device_info=device_info,
+        device_id=device.id,
+        client=client,
+        coordinator=coordinator,
+        commands=commands,
     )
-
-    # The remote and the buttons share the learned codes.
-    if mac not in hass.data[DOMAIN]["codes"]:
-        codes = CodeStore(hass, mac)
-        await codes.async_load()
-        hass.data[DOMAIN]["codes"][mac] = codes
-
-    # -----------------------
-    # 3. Prepare sensor coordinator (BEFORE forwarding platforms)
-    # -----------------------
-    # NOTE: remote platform does not require fetcher/coordinator, but sensor does.
-    if "sensor" in PLATFORMS:
-        opts = entry.options
-
-        scan_interval = opts.get("scan_interval", 60)
-        temp_offset = opts.get("temp_offset", entry.data.get("temp_offset", 0.0))
-        humi_offset = opts.get("humi_offset", entry.data.get("humi_offset", 0.0))
-
-        fetcher = hass.data[DOMAIN]["fetchers"].get(mac)
-        if not fetcher:
-            fetcher = hass.data[DOMAIN]["fetchers"][mac] = Wfirex4Fetcher(
-                client,
-                mac,
-                temp_offset,
-                humi_offset,
-                scan_interval,
-                entry,
-                hass,
-            )
-        else:
-            # Update existing fetcher with latest config
-            fetcher.apply_config(
-                temp_offset=temp_offset,
-                humi_offset=humi_offset,
-                scan_interval=scan_interval,
-                entry=entry,
-                hass=hass,
-            )
-
-        coordinator = hass.data[DOMAIN]["coordinators"].get(mac)
-        if not coordinator:
-            coordinator = hass.data[DOMAIN]["coordinators"][mac] = (
-                DataUpdateCoordinator(
-                    hass,
-                    _LOGGER,
-                    name=entry.title or mac,
-                    update_interval=timedelta(seconds=scan_interval),
-                    update_method=fetcher.get_sensor_data,
-                )
-            )
-        else:
-            coordinator.update_interval = timedelta(seconds=scan_interval)
-
-        # IMPORTANT: If first refresh fails, raise ConfigEntryNotReady HERE
-        # (before async_forward_entry_setups), otherwise HA will warn.
-        try:
-            await coordinator.async_config_entry_first_refresh()
-        except Exception as err:
-            raise ConfigEntryNotReady from err
-
-    # -----------------------
-    # 4. Forward platforms
-    # -----------------------
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry):
+async def async_unload_entry(hass: HomeAssistant, entry: Wfirex4ConfigEntry) -> bool:
     """Unload a config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unload_ok:
-        hass.data[DOMAIN].pop(entry.entry_id, None)
-    return unload_ok
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate a config entry from an earlier version."""
+    if entry.version > 1:
+        return False
+
+    if entry.minor_version < 2:
+        # The user step stored the options in the data, and the options flow only
+        # wrote them to the options when they were edited.
+        data = dict(entry.data)
+        options = {key: data.pop(key, value) for key, value in DEFAULT_OPTIONS.items()}
+        hass.config_entries.async_update_entry(
+            entry,
+            data=data,
+            options={**options, **entry.options},
+            minor_version=2,
+        )
+    return True

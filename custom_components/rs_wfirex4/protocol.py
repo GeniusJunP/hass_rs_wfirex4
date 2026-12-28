@@ -10,10 +10,15 @@ alternate between carrier on and carrier off, starting with on. A byte of 0xFF i
 any other byte, 0 included, ends the interval and flips the level. The device writes
 learned waveforms in the same form, so a learned code can be sent back as is.
 
+A code is the text form of a waveform: its hex digits, the form learned codes are
+stored in, or ``b64:`` and its base64.
+
 This module has no Home Assistant dependency so that it can be unit tested alone.
 """
 
-from __future__ import annotations
+import re
+from base64 import b64decode
+from dataclasses import dataclass
 
 FRAME_START = 0xAA
 
@@ -27,8 +32,25 @@ WAVE_UNIT_US = 100
 WAVE_CONTINUE = 0xFF
 
 
-class Wfirex4ProtocolError(Exception):
+_HEX_CODE = re.compile(r"[0-9a-f]{32,}")
+
+
+class Wfirex4Error(Exception):
+    """Base class of the errors in a request to the device."""
+
+
+class Wfirex4ProtocolError(Wfirex4Error):
     """Raised when a response from the device is malformed or reports a failure."""
+
+
+@dataclass(frozen=True, slots=True)
+class SensorReading:
+    """Readings of the built-in sensors."""
+
+    temperature: float  # °C
+    humidity: float  # %
+    light: int  # lx
+    reliability: int  # %
 
 
 def _crc8_table() -> list[int]:
@@ -113,6 +135,39 @@ def parse_learn_response(data: bytes) -> bytes:
             f"Truncated waveform in learn response: {data.hex()}"
         )
     return wave
+
+
+def parse_sensor_response(data: bytes) -> SensorReading:
+    """Return the readings from a sensor response.
+
+    After the header, the payload is the command, a reserved byte, the humidity and
+    the temperature in units of 0.1, the illuminance in lx, each 2 bytes big-endian,
+    and a reliability byte that scales 0-255 to 0-100 %.
+    """
+    # The CRC and the command byte are not checked, unlike the other responses: no
+    # sensor response captured from a device has been checked against them yet.
+    if len(data) < 12 or data[0] != FRAME_START:
+        raise Wfirex4ProtocolError(f"Invalid sensor response: {data.hex()}")
+    return SensorReading(
+        temperature=int.from_bytes(data[7:9], "big") / 10,
+        humidity=int.from_bytes(data[5:7], "big") / 10,
+        light=int.from_bytes(data[9:11], "big"),
+        reliability=round(data[11] / 255 * 100),
+    )
+
+
+def code_to_wave(code: str) -> bytes | None:
+    """Return the waveform a code spells out, or None if ``code`` is not a code.
+
+    Raises ValueError for a ``b64:`` code that is not base64, or for an odd number of
+    hex digits. Padding may be left out of the base64.
+    """
+    if code.startswith("b64:"):
+        value = code[4:]
+        return b64decode(value + "=" * (-len(value) % 4))
+    if _HEX_CODE.fullmatch(code):
+        return bytes.fromhex(code)
+    return None
 
 
 def timings_to_wave(timings: list[int]) -> bytes:

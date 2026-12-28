@@ -1,19 +1,16 @@
-"""RS-WFIREX4 infrared emitter platform."""
-
-from __future__ import annotations
+"""Infrared emitter of the RS-WFIREX4, for the infrared entity platform."""
 
 import logging
 
 from homeassistant.components.infrared import InfraredCommand, InfraredEmitterEntity
-from homeassistant.const import CONF_MAC, CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.device_registry import format_mac
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .client import Wfirex4Client
+from . import Wfirex4ConfigEntry, Wfirex4Data
 from .const import DOMAIN
-from .helpers import build_default_name_with_mac, build_device_info
-from .protocol import Wfirex4ProtocolError, timings_to_wave
+from .entity import Wfirex4Entity
+from .protocol import Wfirex4Error, timings_to_wave
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -22,27 +19,22 @@ _LOGGER = logging.getLogger(__name__)
 CARRIER_FREQUENCY = 38000
 
 
-async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities):
-    """Set up the infrared emitter from a config entry."""
-    data = hass.data[DOMAIN][entry.entry_id]
-
-    mac = format_mac(data.get(CONF_MAC))
-    name = data.get(CONF_NAME, build_default_name_with_mac(mac))
-
-    async_add_entities(
-        [Wfirex4InfraredEmitter(hass.data[DOMAIN]["clients"][mac], mac, name)]
-    )
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: Wfirex4ConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the infrared emitter."""
+    async_add_entities([Wfirex4InfraredEmitter(entry.runtime_data)])
 
 
-class Wfirex4InfraredEmitter(InfraredEmitterEntity):
-    """Infrared emitter of a RS-WFIREX4."""
+class Wfirex4InfraredEmitter(Wfirex4Entity, InfraredEmitterEntity):
+    """Infrared emitter of the RS-WFIREX4."""
 
-    def __init__(self, client: Wfirex4Client, mac: str, name: str) -> None:
+    def __init__(self, data: Wfirex4Data) -> None:
         """Initialize the emitter."""
-        self._client = client
-        self._attr_name = f"{name} Infrared"
-        self._attr_unique_id = f"wfirex4_{mac}_infrared"
-        self._attr_device_info = build_device_info(mac, name)
+        super().__init__(data, "infrared", "Infrared")
+        self._client = data.client
 
     async def async_send_command(self, command: InfraredCommand) -> None:
         """Send an IR command.
@@ -56,10 +48,13 @@ class Wfirex4InfraredEmitter(InfraredEmitterEntity):
                 command.modulation,
                 CARRIER_FREQUENCY,
             )
-        wave = timings_to_wave(command.get_raw_timings())
         try:
-            await self._client.async_send_wave(wave)
-        except (OSError, TimeoutError, Wfirex4ProtocolError) as err:
+            await self._client.async_send_wave(
+                timings_to_wave(command.get_raw_timings())
+            )
+        except Wfirex4Error as err:
             raise HomeAssistantError(
-                f"Failed to send IR command to {self._client.host}: {err}"
+                translation_domain=DOMAIN,
+                translation_key="emit_failed",
+                translation_placeholders={"error": str(err)},
             ) from err

@@ -1,7 +1,5 @@
 """TCP client for one RS-WFIREX4 device."""
 
-from __future__ import annotations
-
 import asyncio
 import logging
 
@@ -9,11 +7,14 @@ from .const import PORT
 from .protocol import (
     CMD_LEARN,
     CMD_SENSOR,
+    SensorReading,
+    Wfirex4Error,
     build_frame,
     build_send_frame,
     frame_size,
     parse_learn_response,
     parse_send_response,
+    parse_sensor_response,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -23,6 +24,10 @@ READ_TIMEOUT = 4.0
 # The device answers a learn command after about 10 s without a signal, and has been
 # seen to take up to 30 s when another command arrived while it was learning.
 LEARN_TIMEOUT = 60.0
+
+
+class Wfirex4ConnectionError(Wfirex4Error):
+    """Raised when the device cannot be reached or does not answer in time."""
 
 
 class Wfirex4Client:
@@ -39,25 +44,40 @@ class Wfirex4Client:
         self.port = port
         self._lock = asyncio.Lock()
 
-    async def async_request(
-        self,
-        frame: bytes,
-        *,
-        host: str | None = None,
-        read_timeout: float = READ_TIMEOUT,
-    ) -> bytes:
-        """Send a frame and return the response frame.
+    async def async_fetch_sensor(self) -> SensorReading:
+        """Return the readings of the built-in sensors."""
+        return parse_sensor_response(
+            await self._async_request(build_frame(bytes([CMD_SENSOR])))
+        )
 
-        ``host`` overrides the stored host for this request only.
-        """
-        async with self._lock:
-            return await self._async_request(frame, host or self.host, read_timeout)
+    async def async_send_wave(self, wave: bytes) -> None:
+        """Send an IR waveform."""
+        parse_send_response(await self._async_request(build_send_frame(wave)))
+
+    async def async_learn(self) -> bytes:
+        """Wait for an IR signal and return its waveform."""
+        return parse_learn_response(
+            await self._async_request(
+                build_frame(bytes([CMD_LEARN])), read_timeout=LEARN_TIMEOUT
+            )
+        )
 
     async def _async_request(
-        self, frame: bytes, host: str, read_timeout: float
+        self, frame: bytes, *, read_timeout: float = READ_TIMEOUT
     ) -> bytes:
+        """Send a frame and return the response frame."""
+        async with self._lock:
+            try:
+                return await self._async_exchange(frame, read_timeout)
+            except (OSError, TimeoutError) as err:
+                raise Wfirex4ConnectionError(
+                    f"No response from {self.host}:{self.port}: "
+                    f"{str(err) or type(err).__name__}"
+                ) from err
+
+    async def _async_exchange(self, frame: bytes, read_timeout: float) -> bytes:
         reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(host, self.port), timeout=CONNECT_TIMEOUT
+            asyncio.open_connection(self.host, self.port), timeout=CONNECT_TIMEOUT
         )
         try:
             writer.write(frame)
@@ -77,21 +97,5 @@ class Wfirex4Client:
                 await writer.wait_closed()
             except OSError as err:
                 _LOGGER.debug(
-                    "Error closing connection to %s:%s: %s", host, self.port, err
+                    "Error closing connection to %s:%s: %s", self.host, self.port, err
                 )
-
-    async def async_fetch_sensor(self, host: str | None = None) -> bytes:
-        """Return the raw sensor response frame."""
-        return await self.async_request(build_frame(bytes([CMD_SENSOR])), host=host)
-
-    async def async_send_wave(self, wave: bytes) -> None:
-        """Send an IR waveform."""
-        parse_send_response(await self.async_request(build_send_frame(wave)))
-
-    async def async_learn(self) -> bytes:
-        """Wait for an IR signal and return its waveform."""
-        return parse_learn_response(
-            await self.async_request(
-                build_frame(bytes([CMD_LEARN])), read_timeout=LEARN_TIMEOUT
-            )
-        )
