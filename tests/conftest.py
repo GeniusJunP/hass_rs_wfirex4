@@ -1,11 +1,9 @@
-"""Load protocol.py without importing the integration, which needs Home Assistant."""
+"""Import the modules without Home Assistant as rs_wfirex4.*, skipping __init__.py."""
 
-import importlib.util
 import sys
+import types
 from pathlib import Path
 
-_PATH = Path(__file__).parent.parent / "custom_components/rs_wfirex4/protocol.py"
-_SPEC = importlib.util.spec_from_file_location("rs_wfirex4_protocol", _PATH)
-protocol = importlib.util.module_from_spec(_SPEC)
-sys.modules[_SPEC.name] = protocol
-_SPEC.loader.exec_module(protocol)
+_PACKAGE = types.ModuleType("rs_wfirex4")
+_PACKAGE.__path__ = [str(Path(__file__).parent.parent / "custom_components/rs_wfirex4")]
+sys.modules["rs_wfirex4"] = _PACKAGE

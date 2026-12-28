@@ -43,6 +43,10 @@ class Wfirex4ProtocolError(Wfirex4Error):
     """Raised when a response from the device is malformed or reports a failure."""
 
 
+class Wfirex4NothingLearnedError(Wfirex4ProtocolError):
+    """Raised when the device answers a learn command without a signal."""
+
+
 @dataclass(frozen=True, slots=True)
 class SensorReading:
     """Readings of the built-in sensors."""
@@ -127,7 +131,9 @@ def parse_learn_response(data: bytes) -> bytes:
     """
     payload = parse_frame(data, CMD_LEARN)
     if payload[1:2] != bytes([STATUS_OK]):
-        raise Wfirex4ProtocolError(f"Learning failed with status {payload[1:2].hex()}")
+        raise Wfirex4NothingLearnedError(
+            f"Learning failed with status {payload[1:2].hex()}"
+        )
     length = int.from_bytes(payload[3:5], "big")
     wave = payload[5 : 5 + length]
     if len(wave) != length:

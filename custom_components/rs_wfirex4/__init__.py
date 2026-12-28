@@ -13,8 +13,15 @@ from .commands import LearnedCommands
 from .const import DEFAULT_OPTIONS
 from .coordinator import Wfirex4Coordinator
 from .helpers import build_device_info, default_name
+from .receiver import Wfirex4Receiver
 
-PLATFORMS = [Platform.SENSOR, Platform.REMOTE, Platform.BUTTON, Platform.INFRARED]
+PLATFORMS = [
+    Platform.SENSOR,
+    Platform.REMOTE,
+    Platform.BUTTON,
+    Platform.INFRARED,
+    Platform.SWITCH,
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +36,7 @@ class Wfirex4Data:
     client: Wfirex4Client
     coordinator: Wfirex4Coordinator
     commands: LearnedCommands
+    receiver: Wfirex4Receiver
 
 
 type Wfirex4ConfigEntry = ConfigEntry[Wfirex4Data]
@@ -59,6 +67,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: Wfirex4ConfigEntry) -> b
         client=client,
         coordinator=coordinator,
         commands=commands,
+        receiver=Wfirex4Receiver(client),
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
