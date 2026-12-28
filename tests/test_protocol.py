@@ -3,8 +3,9 @@
 import pytest
 from infrared_protocols.commands.fujitsu_ac import FujitsuAcCommand, FujitsuAcMode
 from infrared_protocols.commands.panasonic_ac import PanasonicAcCommand, PanasonicAcMode
-from rs_wfirex4_protocol import (
+from rs_wfirex4.protocol import (
     SensorReading,
+    Wfirex4NothingLearnedError,
     Wfirex4ProtocolError,
     build_frame,
     build_send_frame,
@@ -62,7 +63,7 @@ def test_learn_response_yields_the_waveform_without_the_crc():
 
 
 def test_failed_learning_is_rejected():
-    with pytest.raises(Wfirex4ProtocolError, match="status 07"):
+    with pytest.raises(Wfirex4NothingLearnedError, match="status 07"):
         parse_learn_response(bytes.fromhex("aa000512070000005b"))
 
 

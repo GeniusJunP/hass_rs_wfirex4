@@ -86,6 +86,15 @@ Integrations that build IR commands on the [infrared entity platform](https://co
 * Intervals are sent in units of 0.1 ms. Intervals longer than 25.5 ms are sent as a chain of `0xFF` bytes, the same way the device stores long gaps it has learned.
 * The sensor polling, the remote and the emitter share one connection lock per device, so they never talk to the device at the same time.
 
+## Infrared receiver
+
+Each device also provides an `infrared` receiver entity (e.g. `infrared.living_infrared_receiver`) and a `switch` that makes the device listen (e.g. `switch.living_listen`).
+
+* The device hears a signal only while it listens: turning the switch on makes it listen until it hears one signal or about 10 seconds pass, and the switch turns off again. The switch is also on while `remote.learn_command` learns. Turning it off stops listening, which makes `remote.learn_command` fail.
+* What the device hears, also while `remote.learn_command` learns, is passed to the receiver entity, without a carrier frequency, which the device does not report. The switch stores nothing; `remote.learn_command` stores the learned commands.
+* The receiver entity has the attributes `capturing`, `capture_switch`, `window_ends_at` and `capture_mode: single`, so that integrations such as [HAIR](https://github.com/DAB-LABS/HAIR) can open the window with the switch. It is unavailable while the device does not answer the sensor polling.
+* The device listens to one request at a time: `remote.learn_command` fails while the switch is on, and turning the switch on while `remote.learn_command` learns does nothing.
+
 ## Troubleshooting
 
 * Make sure your RS-WFIREX4 device is reachable on your network.

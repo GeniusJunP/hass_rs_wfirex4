@@ -19,11 +19,10 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import Wfirex4ConfigEntry, Wfirex4Data
-from .client import Wfirex4ConnectionError
 from .commands import Code
 from .const import DOMAIN
 from .entity import Wfirex4Entity
-from .protocol import Wfirex4Error, Wfirex4ProtocolError, code_to_wave
+from .protocol import Wfirex4Error, Wfirex4NothingLearnedError, code_to_wave
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,6 +56,7 @@ class Wfirex4Remote(Wfirex4Entity, RemoteEntity):
         super().__init__(data, "remote", "Remote")
         self._client = data.client
         self._commands = data.commands
+        self._receiver = data.receiver
         self._attr_extra_state_attributes = {}
 
     async def async_turn_on(self, **kwargs: Any) -> None:
@@ -137,7 +137,8 @@ class Wfirex4Remote(Wfirex4Entity, RemoteEntity):
 
         With `alternative`, each command is learned from two presses and becomes a
         toggle command. A command that nothing was learned for is skipped and
-        reported once the others are done.
+        reported once the others are done. The signals also reach the infrared
+        receiver.
         """
         device: str | None = kwargs.get(RemoteServiceArgument.DEVICE)
         names: list[str] = kwargs.get(RemoteServiceArgument.COMMAND, [])
@@ -150,21 +151,21 @@ class Wfirex4Remote(Wfirex4Entity, RemoteEntity):
                 translation_domain=DOMAIN, translation_key="learn_requires_device"
             )
 
-        failed: list[tuple[str, Wfirex4ProtocolError]] = []
+        failed: list[tuple[str, Wfirex4NothingLearnedError]] = []
         for name in names:
             try:
                 code: Code = await self._async_learn(name)
                 if alternative:
                     code = [code, await self._async_learn(name)]
-            except Wfirex4ConnectionError as err:
+            except Wfirex4NothingLearnedError as err:
+                failed.append((name, err))
+                continue
+            except Wfirex4Error as err:
                 raise HomeAssistantError(
                     translation_domain=DOMAIN,
                     translation_key="learn_failed",
                     translation_placeholders={"commands": name, "error": str(err)},
                 ) from err
-            except Wfirex4ProtocolError as err:
-                failed.append((name, err))
-                continue
             await self._commands.async_add(device, name, code)
 
         if failed:
@@ -186,7 +187,7 @@ class Wfirex4Remote(Wfirex4Entity, RemoteEntity):
             notification_id=LEARN_NOTIFICATION_ID,
         )
         try:
-            code = await self._commands.async_learn()
+            code = (await self._receiver.async_receive()).hex()
         finally:
             async_dismiss(self.hass, notification_id=LEARN_NOTIFICATION_ID)
         self._attr_extra_state_attributes["last_learn"] = code

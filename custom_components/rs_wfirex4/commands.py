@@ -1,4 +1,4 @@
-"""The IR commands learned by one RS-WFIREX4: learning, storing, sending, deleting."""
+"""The IR commands learned by one RS-WFIREX4: storing, sending, deleting."""
 
 import logging
 from collections.abc import Callable, Mapping
@@ -77,10 +77,6 @@ class LearnedCommands:
             self._listeners.remove(listener)
 
         return remove
-
-    async def async_learn(self) -> str:
-        """Wait for an IR signal and return its code, without storing it."""
-        return (await self._client.async_learn()).hex()
 
     async def async_add(self, device: str, command: str, code: Code) -> None:
         """Store a code, replacing the one the command had."""
