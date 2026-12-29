@@ -3,15 +3,20 @@
     "flow_title": "{name}",
     "step": {
       "user": {
-        "title": "Add RS-WFIREX4 Device",
-        "description": "Enter the host and MAC address of your RS-WFIREX4 device.",
+        "title": "Add RS-WFIREX Device",
+        "description": "Enter the host, the MAC address and the model of your RS-WFIREX4 or RS-WFIREXU.",
         "data": {
           "host": "Host (IP Address)",
           "mac": "MAC Address",
           "name": "Device Name",
-          "scan_interval": "Scan Interval (seconds)",
-          "temp_offset": "Temperature Offset",
-          "humi_offset": "Humidity Offset"
+          "model": "Model"
+        }
+      },
+      "reconfigure": {
+        "title": "Model",
+        "description": "Choose the model of the device. Its sensors follow the model.",
+        "data": {
+          "model": "Model"
         }
       }
     },
@@ -20,14 +25,15 @@
     },
     "abort": {
       "already_configured": "Device is already configured.",
-      "cannot_connect": "Failed to connect to the device."
+      "cannot_connect": "Failed to connect to the device.",
+      "reconfigure_successful": "The model was saved."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "RS-WFIREX4 Options",
-        "description": "Adjust scan interval and sensor offsets.",
+        "title": "RS-WFIREX Options",
+        "description": "Adjust the scan interval and the offsets of the sensors of the model.",
         "data": {
           "scan_interval": "Scan Interval (seconds)",
           "temp_offset": "Temperature Offset",
@@ -36,27 +42,21 @@
       }
     }
   },
+  "issues": {
+    "model_unknown": {
+      "title": "Choose the model of {name}",
+      "description": "The model of {name} is not known, so only the sensors every model has are set up. Choose the model with Reconfigure on the device's integration entry."
+    }
+  },
   "exceptions": {
-    "invalid_code": {
-      "message": "Invalid code: {error}"
-    },
-    "device_required": {
-      "message": "Command {command} is not a code; give the device it was learned for."
-    },
-    "command_not_found": {
-      "message": "Command {command} is not learned for device {device}."
-    },
-    "send_failed": {
-      "message": "Failed to send {command}: {error}"
-    },
-    "learn_requires_device": {
-      "message": "Give the device and the command to learn."
-    },
-    "learn_failed": {
-      "message": "Failed to learn {commands}: {error}"
-    },
     "emit_failed": {
       "message": "Failed to send the IR command: {error}"
+    },
+    "unsupported_carrier": {
+      "message": "The device sends on 38 kHz and cannot send a command for {modulation} Hz."
+    },
+    "listen_failed": {
+      "message": "Failed to make the device listen: {error}"
     }
   }
 }

@@ -1,6 +1,5 @@
-"""Infrared emitter and receiver of the RS-WFIREX4, for the infrared entity platform."""
+"""Infrared emitter and receiver of the device, for the infrared entity platform."""
 
-import logging
 from typing import Any
 
 from homeassistant.components.infrared import (
@@ -20,11 +19,11 @@ from .coordinator import Wfirex4Coordinator
 from .entity import Wfirex4Entity
 from .protocol import Wfirex4Error, timings_to_wave, wave_to_timings
 
-_LOGGER = logging.getLogger(__name__)
-
-# The carrier of the device is fixed. Receivers usually accept the 36-40 kHz carriers
-# other protocols use, so a command is sent whatever modulation it asks for.
-CARRIER_FREQUENCY = 38000
+# The device sends on a fixed 38 kHz carrier (https://gcd.org/blog/2020/09/1357/).
+# A receiver for 38 kHz passes about f0/10 around it at -3 dB (Vishay TSOP382xx),
+# so commands for 36-40 kHz are sent on it, and those for other carriers, which
+# such a receiver would not hear, are refused.
+CARRIER_RANGE = range(36_000, 40_001)
 
 
 async def async_setup_entry(
@@ -42,7 +41,7 @@ async def async_setup_entry(
 
 
 class Wfirex4InfraredEmitter(Wfirex4Entity, InfraredEmitterEntity):
-    """Infrared emitter of the RS-WFIREX4."""
+    """Infrared emitter of the device."""
 
     def __init__(self, data: Wfirex4Data) -> None:
         """Initialize the emitter."""
@@ -55,11 +54,11 @@ class Wfirex4InfraredEmitter(Wfirex4Entity, InfraredEmitterEntity):
         command.repeat_count is not applied here: the protocols that repeat already
         include the repeats in get_raw_timings().
         """
-        if command.modulation != CARRIER_FREQUENCY:
-            _LOGGER.debug(
-                "Sending %s Hz command with the fixed %s Hz carrier",
-                command.modulation,
-                CARRIER_FREQUENCY,
+        if command.modulation not in CARRIER_RANGE:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="unsupported_carrier",
+                translation_placeholders={"modulation": str(command.modulation)},
             )
         try:
             await self._client.async_send_wave(
@@ -76,12 +75,11 @@ class Wfirex4InfraredEmitter(Wfirex4Entity, InfraredEmitterEntity):
 class Wfirex4InfraredReceiver(
     Wfirex4Entity, CoordinatorEntity[Wfirex4Coordinator], InfraredReceiverEntity
 ):
-    """Infrared receiver of the RS-WFIREX4.
+    """Infrared receiver of the device.
 
-    It hears signals only while the device listens: while the listen switch is on,
-    or while remote.learn_command learns. The capture attributes tell HAIR and
-    similar integrations so, and which switch opens the window. The sensor
-    polling tells whether the device answers.
+    It hears signals only while the device listens, while the listen switch is on.
+    The capture attributes tell HAIR and similar integrations so, and which switch
+    opens the window. The sensor polling tells whether the device answers.
     """
 
     def __init__(self, data: Wfirex4Data) -> None:

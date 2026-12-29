@@ -1,12 +1,13 @@
-"""Base entity of the RS-WFIREX4 device itself."""
+"""Base entity of the device itself."""
 
 from homeassistant.helpers.entity import Entity
 
 from . import Wfirex4Data
+from .helpers import unique_id
 
 
 class Wfirex4Entity(Entity):
-    """An entity of the RS-WFIREX4, named "<device name> <label>"."""
+    """An entity of the device, named "<device name> <label>"."""
 
     _attr_should_poll = False
 
@@ -16,5 +17,5 @@ class Wfirex4Entity(Entity):
         # derive the shown name from the device and change it when the device is
         # renamed.
         self._attr_name = f"{data.name} {label}"
-        self._attr_unique_id = f"wfirex4_{data.mac}_{key}"
+        self._attr_unique_id = unique_id(data.mac, key)
         self._attr_device_info = data.device_info

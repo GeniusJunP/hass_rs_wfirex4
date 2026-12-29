@@ -2,19 +2,36 @@
 
 from homeassistant.helpers.device_registry import DeviceInfo, format_mac
 
-from .const import DEFAULT_NAME, DOMAIN, MANUFACTURER, MODEL
+from .const import DOMAIN, MANUFACTURER, MODEL_SENSORS, Model
+
+# The sensor keys of any model.
+ALL_SENSORS = tuple(dict.fromkeys(k for s in MODEL_SENSORS.values() for k in s))
 
 
-def default_name(mac: str) -> str:
-    """Return the default device name, which ends in the last 3 bytes of the MAC."""
-    return f"{DEFAULT_NAME} ({format_mac(mac)[-8:].replace(':', '')})"
+def default_name(mac: str, prefix: str) -> str:
+    """Return a device name of the prefix and the last 3 bytes of the MAC."""
+    return f"{prefix} ({format_mac(mac)[-8:].replace(':', '')})"
 
 
-def build_device_info(mac: str, name: str) -> DeviceInfo:
-    """Return the device info of the RS-WFIREX4 with this MAC."""
+def build_device_info(mac: str, name: str, model: Model | None) -> DeviceInfo:
+    """Return the device info of the device with this MAC."""
     return DeviceInfo(
         identifiers={(DOMAIN, mac)},
         manufacturer=MANUFACTURER,
-        model=MODEL,
+        model=model,
         name=name,
+    )
+
+
+def unique_id(mac: str, key: str) -> str:
+    """Return the unique id of an entity of the device with this MAC."""
+    return f"wfirex4_{mac}_{key}"
+
+
+def model_sensors(model: Model | None) -> tuple[str, ...]:
+    """Return the sensor keys of a model, or of every model if it is not chosen."""
+    if model is not None:
+        return MODEL_SENSORS[model]
+    return tuple(
+        key for key in ALL_SENSORS if all(key in s for s in MODEL_SENSORS.values())
     )
