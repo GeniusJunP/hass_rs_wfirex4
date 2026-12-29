@@ -1,9 +1,16 @@
-"""Import the modules without Home Assistant as rs_wfirex4.*, skipping __init__.py."""
+"""Fixtures of the tests."""
 
-import sys
-import types
-from pathlib import Path
+from collections.abc import AsyncGenerator
 
-_PACKAGE = types.ModuleType("rs_wfirex4")
-_PACKAGE.__path__ = [str(Path(__file__).parent.parent / "custom_components/rs_wfirex4")]
-sys.modules["rs_wfirex4"] = _PACKAGE
+import pytest
+
+from .common import MockDevice
+
+
+@pytest.fixture
+async def mock_device(socket_enabled: None) -> AsyncGenerator[MockDevice]:
+    """Return a running simulated device."""
+    mock = MockDevice()
+    await mock.start()
+    yield mock
+    await mock.stop()

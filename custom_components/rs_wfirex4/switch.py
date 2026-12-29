@@ -1,13 +1,16 @@
 """Switch that makes the RS-WFIREX4 listen for one IR signal."""
 
+import asyncio
 import logging
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import Wfirex4ConfigEntry, Wfirex4Data
+from .const import DOMAIN
 from .entity import Wfirex4Entity
 from .protocol import Wfirex4Error, Wfirex4NothingLearnedError
 from .receiver import Wfirex4StoppedError
@@ -21,21 +24,19 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the listen switch."""
-    async_add_entities([Wfirex4ListenSwitch(entry)])
+    async_add_entities([Wfirex4ListenSwitch(entry.runtime_data)])
 
 
 class Wfirex4ListenSwitch(Wfirex4Entity, SwitchEntity):
     """On while the device listens; turns off after one signal or the window.
 
-    What it hears goes to the infrared receiver only; learned commands are stored
-    by remote.learn_command.
+    What the device hears goes to the infrared receiver entity; the switch stores
+    nothing.
     """
 
-    def __init__(self, entry: Wfirex4ConfigEntry) -> None:
+    def __init__(self, data: Wfirex4Data) -> None:
         """Initialize the switch."""
-        data: Wfirex4Data = entry.runtime_data
         super().__init__(data, "listen", "Listen")
-        self._entry = entry
         self._receiver = data.receiver
 
     @property
@@ -53,20 +54,30 @@ class Wfirex4ListenSwitch(Wfirex4Entity, SwitchEntity):
         )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Start listening, unless the device already listens."""
-        if not self._receiver.listening:
-            self._entry.async_create_background_task(
-                self.hass, self._async_listen(), f"{self.entity_id} listen"
-            )
+        """Make the device listen; return once it has the learn command."""
+        if self._receiver.listening:
+            return
+        try:
+            task = await self._receiver.async_listen()
+        except Wfirex4Error as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="listen_failed",
+                translation_placeholders={"error": str(err)},
+            ) from err
+        task.add_done_callback(self._on_window_closed)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Stop listening."""
         self._receiver.async_stop()
 
-    async def _async_listen(self) -> None:
-        try:
-            await self._receiver.async_receive()
-        except (Wfirex4NothingLearnedError, Wfirex4StoppedError) as err:
+    def _on_window_closed(self, task: asyncio.Task[bytes]) -> None:
+        # Nothing awaits the task once the window is open, so its error is
+        # reported here: the switch turning off is all a caller sees of it.
+        if task.cancelled():
+            return
+        err = task.exception()
+        if isinstance(err, (Wfirex4NothingLearnedError, Wfirex4StoppedError)):
             _LOGGER.debug("%s heard nothing: %s", self.entity_id, err)
-        except Wfirex4Error as err:
-            _LOGGER.warning("%s could not listen: %s", self.entity_id, err)
+        elif err is not None:
+            _LOGGER.error("%s stopped listening: %s", self.entity_id, err)

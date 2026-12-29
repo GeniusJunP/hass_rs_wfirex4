@@ -1,2 +1,4 @@
-infrared-protocols==10.1.0
-pytest
+# The release of pytest-homeassistant pins the Home Assistant version it tests.
+# Its plugin also needs the bluetooth extra, whatever the integration uses.
+pytest-homeassistant[bluetooth,infrared]==2026.12.3
+hypothesis==6.179.0

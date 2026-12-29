@@ -1,4 +1,4 @@
-"""RS-WFIREX4 wire format: frames, CRC and IR waveforms.
+"""Wire format of the RS-WFIREX4 and RS-WFIREXU: frames, CRC and IR waveforms.
 
 A frame is ``0xAA``, a 2-byte big-endian payload length, the payload and a CRC-8
 (polynomial 0x85, MSB first, initial value 0) over the payload only. The first
@@ -10,14 +10,9 @@ alternate between carrier on and carrier off, starting with on. A byte of 0xFF i
 any other byte, 0 included, ends the interval and flips the level. The device writes
 learned waveforms in the same form, so a learned code can be sent back as is.
 
-A code is the text form of a waveform: its hex digits, the form learned codes are
-stored in, or ``b64:`` and its base64.
-
 This module has no Home Assistant dependency so that it can be unit tested alone.
 """
 
-import re
-from base64 import b64decode
 from dataclasses import dataclass
 
 FRAME_START = 0xAA
@@ -30,9 +25,6 @@ STATUS_OK = 0x00
 
 WAVE_UNIT_US = 100
 WAVE_CONTINUE = 0xFF
-
-
-_HEX_CODE = re.compile(r"[0-9a-f]{32,}")
 
 
 class Wfirex4Error(Exception):
@@ -54,7 +46,7 @@ class SensorReading:
     temperature: float  # °C
     humidity: float  # %
     light: int  # lx
-    reliability: int  # %
+    stability: int  # 0-255, scaled to %
 
 
 def _crc8_table() -> list[int]:
@@ -147,32 +139,25 @@ def parse_sensor_response(data: bytes) -> SensorReading:
     """Return the readings from a sensor response.
 
     The payload is the command, a reserved byte, the humidity and the temperature in
-    units of 0.1, the illuminance in lx, each 2 bytes big-endian, and a reliability
-    byte that scales 0-255 to 0-100 %.
+    units of 0.1, the illuminance in lx, each 2 bytes big-endian, and a stability
+    byte. The RS-WFIREXU, which has no humidity or illuminance sensor, has sent 0
+    for them.
+
+    The stability is 0 after the device powers on and rises to 255 over time, as
+    https://gcd.org/blog/2020/09/1357/ describes and the history of a device showed.
+
+    The temperature is read as a signed number. That is an assumption: RATOC
+    specifies 0-40 °C, and no response below 0 °C has been seen.
     """
     payload = parse_frame(data, CMD_SENSOR)
     if len(payload) < 9:
         raise Wfirex4ProtocolError(f"Short sensor response: {data.hex()}")
     return SensorReading(
-        temperature=int.from_bytes(payload[4:6], "big") / 10,
+        temperature=int.from_bytes(payload[4:6], "big", signed=True) / 10,
         humidity=int.from_bytes(payload[2:4], "big") / 10,
         light=int.from_bytes(payload[6:8], "big"),
-        reliability=round(payload[8] / 255 * 100),
+        stability=round(payload[8] / 255 * 100),
     )
-
-
-def code_to_wave(code: str) -> bytes | None:
-    """Return the waveform a code spells out, or None if ``code`` is not a code.
-
-    Raises ValueError for a ``b64:`` code that is not base64, or for an odd number of
-    hex digits. Padding may be left out of the base64.
-    """
-    if code.startswith("b64:"):
-        value = code[4:]
-        return b64decode(value + "=" * (-len(value) % 4))
-    if _HEX_CODE.fullmatch(code):
-        return bytes.fromhex(code)
-    return None
 
 
 def timings_to_wave(timings: list[int]) -> bytes:
