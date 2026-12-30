@@ -3,7 +3,6 @@
 import asyncio
 import logging
 from datetime import timedelta
-from unittest.mock import patch
 
 import pytest
 from homeassistant.components.infrared import (
@@ -11,7 +10,7 @@ from homeassistant.components.infrared import (
     async_send_command,
     async_subscribe_receiver,
 )
-from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
+from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -227,14 +226,3 @@ async def test_capture_switch_names_the_switch_while_there_is_one(
     ent_reg.async_remove("switch.ir_listen")
     await hass.async_block_till_done()
     assert hass.states.get(RECEIVER).attributes["capture_switch"] is None
-
-
-async def test_receiver_is_unavailable_while_the_device_does_not_answer(
-    hass: HomeAssistant, mock_device: MockDevice, entry
-) -> None:
-    await mock_device.stop()
-
-    with patch("custom_components.rs_wfirex4.coordinator.RETRY_DELAY", 0):
-        await entry.runtime_data.coordinator.async_refresh()
-
-    assert hass.states.get(RECEIVER).state == STATE_UNAVAILABLE

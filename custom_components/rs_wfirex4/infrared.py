@@ -11,11 +11,9 @@ from homeassistant.components.infrared import (
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import Wfirex4ConfigEntry, Wfirex4Data
 from .const import DOMAIN
-from .coordinator import Wfirex4Coordinator
 from .entity import Wfirex4Entity
 from .helpers import error_message
 from .protocol import Wfirex4Error, timings_to_wave, wave_to_timings
@@ -69,20 +67,17 @@ class Wfirex4InfraredEmitter(Wfirex4Entity, InfraredEmitterEntity):
             raise HomeAssistantError(**error_message(err, self._client.host)) from err
 
 
-class Wfirex4InfraredReceiver(
-    Wfirex4Entity, CoordinatorEntity[Wfirex4Coordinator], InfraredReceiverEntity
-):
+class Wfirex4InfraredReceiver(Wfirex4Entity, InfraredReceiverEntity):
     """Infrared receiver of the device.
 
     It hears signals only while the device listens, while the listen switch is on.
     The capture attributes tell HAIR and similar integrations so, and which switch
-    opens the window. The sensor polling tells whether the device answers.
+    opens the window.
     """
 
     def __init__(self, data: Wfirex4Data) -> None:
         """Initialize the receiver."""
         super().__init__(data, "infrared_receiver", "Infrared Receiver")
-        CoordinatorEntity.__init__(self, data.coordinator)
         self._receiver = data.receiver
 
     async def async_added_to_hass(self) -> None:

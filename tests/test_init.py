@@ -97,6 +97,27 @@ async def test_missed_answers_are_retried_within_an_update(
     assert temperature(hass) == state
 
 
+async def test_every_entity_is_available_only_while_the_device_answers(
+    hass: HomeAssistant, mock_device: MockDevice
+) -> None:
+    entry = await setup_entry(hass, mock_entry())
+    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+
+    def available() -> set[bool]:
+        return {hass.states.get(e.entity_id).state != STATE_UNAVAILABLE for e in entities}
+
+    assert available() == {True}
+
+    await mock_device.stop()
+    with NO_RETRY_WAIT:
+        await entry.runtime_data.coordinator.async_refresh()
+    assert available() == {False}
+
+    await mock_device.start()
+    await entry.runtime_data.coordinator.async_refresh()
+    assert available() == {True}
+
+
 async def test_device_that_stops_answering_comes_back(
     hass: HomeAssistant, mock_device: MockDevice
 ) -> None:

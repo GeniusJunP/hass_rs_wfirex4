@@ -47,6 +47,7 @@ class Wfirex4ListenSwitch(Wfirex4Entity, SwitchEntity):
 
     async def async_added_to_hass(self) -> None:
         """Tell the receiver this entity id, and follow the receiver."""
+        await super().async_added_to_hass()
         # Added again under the new entity id when the entity id changes.
         self._receiver.async_set_capture_switch(self.entity_id)
         self.async_on_remove(lambda: self._receiver.async_set_capture_switch(None))

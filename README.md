@@ -79,7 +79,11 @@ Each device also provides an `infrared` receiver entity (e.g. `infrared.living_i
 * While the device listens, an IR command sent through the emitter waits until the window closes, up to about 30 seconds, and so does the sensor polling.
 * Turning the switch on fails with an error when the device cannot be reached. A failure after the device started listening is logged as an error, and the switch turns off.
 * What the device hears is passed to the receiver entity, without a carrier frequency, which the device does not report.
-* The receiver entity has the attributes `capturing`, `capture_switch`, `window_ends_at` and `capture_mode: single`, so that integrations such as HAIR can open the window with the switch. It is unavailable while the device does not answer the sensor polling.
+* The receiver entity has the attributes `capturing`, `capture_switch`, `window_ends_at` and `capture_mode: single`, so that integrations such as HAIR can open the window with the switch.
+
+## When the device does not answer
+
+All entities of the device, the emitter and the listen switch included, are unavailable while it does not answer the sensor polling, and come back with the next answer.
 
 ## Upgrading from versions with learned commands
 
