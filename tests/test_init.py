@@ -143,15 +143,22 @@ async def test_sensors_are_polled_at_the_scan_interval(
     assert temperature(hass) == "19.0"
 
 
+@pytest.mark.parametrize("online", [True, False])
 async def test_update_removes_the_learned_commands_and_keeps_other_entries(
-    hass: HomeAssistant, mock_device: MockDevice
+    hass: HomeAssistant, mock_device: MockDevice, online
 ) -> None:
     other_mac = "00:1c:c2:00:00:02"
+    if not online:
+        await mock_device.stop()
     entry = mock_entry(model=None)
     other = mock_entry(mac=other_mac, name="Other")
     entry.add_to_hass(hass)
+    other.add_to_hass(hass)
     ent_reg = er.async_get(hass)
     dev_reg = dr.async_get(hass)
+    others = ent_reg.async_get_or_create(
+        "sensor", DOMAIN, f"wfirex4_{other_mac}_temperature", config_entry=other
+    )
     remote = dev_reg.async_get_or_create(
         config_entry_id=entry.entry_id, identifiers={(DOMAIN, f"{MAC}_TV")}, name="TV"
     )
@@ -166,16 +173,18 @@ async def test_update_removes_the_learned_commands_and_keeps_other_entries(
         )
 
     # Setting up the integration sets up both entries.
-    await setup_entry(hass, other)
+    with NO_RETRY_WAIT:
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
 
-    assert {e.domain for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id)} == {
-        "sensor",
-        "infrared",
-        "switch",
+    assert (entry.state is ConfigEntryState.LOADED) == online
+    assert not {"remote", "button"} & {
+        e.domain for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
     }
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"model_unknown_{entry.entry_id}")
     assert ent_reg.async_get_entity_id("sensor", DOMAIN, f"wfirex4_{MAC}_humidity")
     assert dev_reg.async_get(remote.id) is None
-    assert hass.states.get("sensor.other_temperature") is not None
+    assert others.entity_id in ent_reg.entities
 
 
 @pytest.mark.parametrize(
