@@ -21,7 +21,8 @@
       }
     },
     "error": {
-      "cannot_connect": "デバイスに接続できませんでした。"
+      "cannot_connect": "デバイスに接続できませんでした。",
+      "invalid_mac": "00:1C:C2:12:34:56 の形式で MAC アドレスを入力してください。"
     },
     "abort": {
       "already_configured": "このデバイスはすでに設定されています。",

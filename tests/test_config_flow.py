@@ -37,21 +37,33 @@ def form_values(result) -> dict:
     }
 
 
-async def add_device(hass: HomeAssistant):
+async def add_device(hass: HomeAssistant, mac: str = USER_INPUT[CONF_MAC]):
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
     )
-    return await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**USER_INPUT, CONF_MAC: mac}
+    )
 
 
+@pytest.mark.parametrize("mac", [MAC.upper(), "00-1C-C2-00-00-01", "001cc2000001"])
 async def test_adding_a_device_stores_its_model_with_default_options(
-    hass: HomeAssistant, mock_device: MockDevice
+    hass: HomeAssistant, mock_device: MockDevice, mac
 ) -> None:
-    result = await add_device(hass)
+    result = await add_device(hass, mac)
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {**USER_INPUT, CONF_MAC: MAC}
     assert result["options"] == DEFAULT_OPTIONS
+
+
+@pytest.mark.parametrize("mac", ["", "RS-WFIREXU", "00:1c:c2:00:00", "00:1c:c2:00:00:0g"])
+async def test_adding_a_device_asks_again_for_a_text_that_is_not_a_mac(
+    hass: HomeAssistant, mock_device: MockDevice, mac
+) -> None:
+    result = await add_device(hass, mac)
+
+    assert result["errors"] == {CONF_MAC: "invalid_mac"}
 
 
 async def test_adding_a_device_that_does_not_answer_shows_an_error(
