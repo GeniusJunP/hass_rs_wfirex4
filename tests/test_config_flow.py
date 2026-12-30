@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from pytest_socket import socket_allow_hosts
 
 from custom_components.rs_wfirex4.const import (
     CONF_HUMI_OFFSET,
@@ -36,21 +37,33 @@ def form_values(result) -> dict:
     }
 
 
-async def add_device(hass: HomeAssistant):
+async def add_device(hass: HomeAssistant, mac: str = USER_INPUT[CONF_MAC]):
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": SOURCE_USER}
     )
-    return await hass.config_entries.flow.async_configure(result["flow_id"], USER_INPUT)
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**USER_INPUT, CONF_MAC: mac}
+    )
 
 
+@pytest.mark.parametrize("mac", [MAC.upper(), "00-1C-C2-00-00-01", "001cc2000001"])
 async def test_adding_a_device_stores_its_model_with_default_options(
-    hass: HomeAssistant, mock_device: MockDevice
+    hass: HomeAssistant, mock_device: MockDevice, mac
 ) -> None:
-    result = await add_device(hass)
+    result = await add_device(hass, mac)
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {**USER_INPUT, CONF_MAC: MAC}
     assert result["options"] == DEFAULT_OPTIONS
+
+
+@pytest.mark.parametrize("mac", ["", "RS-WFIREXU", "00:1c:c2:00:00", "00:1c:c2:00:00:0g"])
+async def test_adding_a_device_asks_again_for_a_text_that_is_not_a_mac(
+    hass: HomeAssistant, mock_device: MockDevice, mac
+) -> None:
+    result = await add_device(hass, mac)
+
+    assert result["errors"] == {CONF_MAC: "invalid_mac"}
 
 
 async def test_adding_a_device_that_does_not_answer_shows_an_error(
@@ -92,7 +105,9 @@ async def test_dhcp_does_not_offer_a_device_that_does_not_answer(
 async def test_dhcp_moves_a_device_to_its_new_address(
     hass: HomeAssistant, mock_device: MockDevice
 ) -> None:
-    # "localhost" and HOST are two addresses of the one simulated device.
+    # "localhost" and HOST are two addresses of the one simulated device. Where
+    # "localhost" is ::1 first, connecting to it is refused and HOST is next.
+    socket_allow_hosts([HOST, "::1"])
     entry = await setup_entry(hass, mock_entry(host="localhost"))
 
     await discover(hass)

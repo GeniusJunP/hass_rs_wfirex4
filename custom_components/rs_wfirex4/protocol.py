@@ -23,6 +23,9 @@ CMD_SENSOR = 0x18
 
 STATUS_OK = 0x00
 
+# The payload length is 2 bytes, and a send command has 4 bytes before the waveform.
+MAX_WAVE_SIZE = 0xFFFF - 4
+
 WAVE_UNIT_US = 100
 WAVE_CONTINUE = 0xFF
 
@@ -33,6 +36,14 @@ class Wfirex4Error(Exception):
 
 class Wfirex4ProtocolError(Wfirex4Error):
     """Raised when a response from the device is malformed or reports a failure."""
+
+
+class Wfirex4TooLongError(Wfirex4Error):
+    """Raised for a waveform that does not fit in a frame."""
+
+
+class Wfirex4RefusedError(Wfirex4ProtocolError):
+    """Raised when the device answers a send command with a failure status."""
 
 
 class Wfirex4NothingLearnedError(Wfirex4ProtocolError):
@@ -104,6 +115,8 @@ def parse_frame(data: bytes, command: int) -> bytes:
 
 def build_send_frame(wave: bytes) -> bytes:
     """Return the frame that sends an IR waveform."""
+    if len(wave) > MAX_WAVE_SIZE:
+        raise Wfirex4TooLongError(f"Waveform of {len(wave)} bytes")
     return build_frame(bytes([CMD_SEND, 0x00]) + len(wave).to_bytes(2, "big") + wave)
 
 
@@ -111,7 +124,7 @@ def parse_send_response(data: bytes) -> None:
     """Raise unless the device accepted a send command."""
     payload = parse_frame(data, CMD_SEND)
     if payload[1:2] != bytes([STATUS_OK]):
-        raise Wfirex4ProtocolError(f"Send failed with status {payload[1:2].hex()}")
+        raise Wfirex4RefusedError(f"Send failed with status {payload[1:2].hex()}")
 
 
 def parse_learn_response(data: bytes) -> bytes:

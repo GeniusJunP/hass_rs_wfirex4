@@ -51,10 +51,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: Wfirex4ConfigEntry) -> b
     name = entry.data[CONF_NAME]
     model = Model(entry.data[CONF_MODEL]) if CONF_MODEL in entry.data else None
 
-    client = Wfirex4Client(entry.data[CONF_HOST])
-    coordinator = Wfirex4Coordinator(hass, entry, client)
-    await coordinator.async_config_entry_first_refresh()
-
     if model is None:
         ir.async_create_issue(
             hass,
@@ -76,6 +72,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: Wfirex4ConfigEntry) -> b
     _async_remove_others(
         hass, entry, device.id, model_sensors(model) if model else ALL_SENSORS
     )
+
+    # After the registries, which do not need the device: it may be offline.
+    client = Wfirex4Client(entry.data[CONF_HOST])
+    coordinator = Wfirex4Coordinator(hass, entry, client)
+    await coordinator.async_config_entry_first_refresh()
 
     receiver = Wfirex4Receiver(
         client,

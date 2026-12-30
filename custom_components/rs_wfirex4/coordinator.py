@@ -12,6 +12,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .client import Wfirex4Client
 from .const import CONF_HUMI_OFFSET, CONF_TEMP_OFFSET
+from .helpers import error_message
 from .protocol import SensorReading, Wfirex4Error
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,7 +50,7 @@ class Wfirex4Coordinator(DataUpdateCoordinator[SensorReading]):
             except Wfirex4Error as err:
                 _LOGGER.debug("Attempt %s of %s failed: %s", attempt, ATTEMPTS, err)
                 error = err
-        raise UpdateFailed(str(error)) from error
+        raise UpdateFailed(**error_message(error, self._client.host)) from error
 
     def _calibrate(self, reading: SensorReading) -> SensorReading:
         return replace(

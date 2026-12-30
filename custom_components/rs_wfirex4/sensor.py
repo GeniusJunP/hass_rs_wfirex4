@@ -17,10 +17,8 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import Wfirex4ConfigEntry, Wfirex4Data
-from .coordinator import Wfirex4Coordinator
 from .entity import Wfirex4Entity
 from .protocol import SensorReading
 
@@ -82,9 +80,7 @@ async def async_setup_entry(
     async_add_entities(Wfirex4Sensor(data, SENSORS[key]) for key in data.sensors)
 
 
-class Wfirex4Sensor(
-    Wfirex4Entity, CoordinatorEntity[Wfirex4Coordinator], SensorEntity
-):
+class Wfirex4Sensor(Wfirex4Entity, SensorEntity):
     """A sensor of the device."""
 
     entity_description: Wfirex4SensorEntityDescription
@@ -94,7 +90,6 @@ class Wfirex4Sensor(
     ) -> None:
         """Initialize the sensor."""
         super().__init__(data, description.key, description.label)
-        CoordinatorEntity.__init__(self, data.coordinator)
         self.entity_description = description
 
     @property

@@ -1,6 +1,7 @@
 """Config flow and options flow of the RS-WFIREX4 integration."""
 
 import logging
+import re
 from typing import Any
 
 import probatio
@@ -30,6 +31,9 @@ from .helpers import default_name, model_sensors
 from .protocol import Wfirex4Error
 
 _LOGGER = logging.getLogger(__name__)
+
+# A MAC as format_mac returns it; it returns what it does not recognize unchanged.
+MAC_PATTERN = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")
 
 MODEL_FIELD = {
     probatio.Required(CONF_MODEL): SelectSelector(
@@ -96,20 +100,23 @@ class Wfirex4ConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             mac = format_mac(user_input[CONF_MAC])
-            await self.async_set_unique_id(mac.replace(":", ""))
-            self._abort_if_unique_id_configured()
-            if await _async_can_connect(user_input[CONF_HOST]):
-                return self.async_create_entry(
-                    title=user_input[CONF_NAME],
-                    data={
-                        CONF_HOST: user_input[CONF_HOST],
-                        CONF_MAC: mac,
-                        CONF_NAME: user_input[CONF_NAME],
-                        CONF_MODEL: user_input[CONF_MODEL],
-                    },
-                    options=dict(DEFAULT_OPTIONS),
-                )
-            errors["base"] = "cannot_connect"
+            if not MAC_PATTERN.fullmatch(mac):
+                errors[CONF_MAC] = "invalid_mac"
+            else:
+                await self.async_set_unique_id(mac.replace(":", ""))
+                self._abort_if_unique_id_configured()
+                if await _async_can_connect(user_input[CONF_HOST]):
+                    return self.async_create_entry(
+                        title=user_input[CONF_NAME],
+                        data={
+                            CONF_HOST: user_input[CONF_HOST],
+                            CONF_MAC: mac,
+                            CONF_NAME: user_input[CONF_NAME],
+                            CONF_MODEL: user_input[CONF_MODEL],
+                        },
+                        options=dict(DEFAULT_OPTIONS),
+                    )
+                errors["base"] = "cannot_connect"
 
         return self.async_show_form(
             step_id="user",

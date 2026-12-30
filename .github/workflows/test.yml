@@ -1,0 +1,51 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Home Assistant changes without a change here, so its API is checked weekly.
+  schedule:
+    - cron: "23 18 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Home Assistant ${{ matrix.homeassistant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version hacs.json allows, the latest release, and the dev branch.
+        homeassistant: [oldest, latest, dev]
+    env:
+      PLUGIN: pytest-homeassistant[bluetooth,infrared]
+      UV_PYTHON: "3.14"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv venv
+      - name: Install the oldest version
+        if: matrix.homeassistant == 'oldest'
+        run: uv pip install "$PLUGIN==$(jq -r .homeassistant hacs.json)"
+      - name: Install the latest release
+        if: matrix.homeassistant == 'latest'
+        run: uv pip install "$PLUGIN"
+      - name: Install the dev branch
+        if: matrix.homeassistant == 'dev'
+        run: |
+          echo "homeassistant @ https://github.com/home-assistant/core/archive/refs/heads/dev.tar.gz" > "$RUNNER_TEMP/overrides.txt"
+          uv pip install "$PLUGIN" --override "$RUNNER_TEMP/overrides.txt"
+          # The plugin pins the libraries of the last release.
+          uv run --no-project python -c "
+          import json, pathlib, homeassistant.components as c
+          manifest = pathlib.Path(c.__path__[0], 'infrared', 'manifest.json')
+          print(*json.loads(manifest.read_text())['requirements'], sep='\n')
+          " > "$RUNNER_TEMP/infrared.txt"
+          uv pip install -r "$RUNNER_TEMP/infrared.txt"
+      - run: uv pip install "$(grep '^hypothesis' tests/requirements.txt)"
+      - run: uv run --no-project pytest
