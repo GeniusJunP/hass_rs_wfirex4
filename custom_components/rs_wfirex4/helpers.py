@@ -1,8 +1,24 @@
-"""Helpers shared by the setup and the config flow."""
+"""Helpers shared by the setup, the config flow and the entities."""
+
+import logging
+from typing import Any
 
 from homeassistant.helpers.device_registry import DeviceInfo, format_mac
 
+from .client import Wfirex4ConnectionError
 from .const import DOMAIN, MANUFACTURER, MODEL_SENSORS, Model
+from .protocol import Wfirex4Error, Wfirex4RefusedError
+from .receiver import Wfirex4StoppedError
+
+_LOGGER = logging.getLogger(__name__)
+
+# The message a user sees for each error, most specific first.
+_ERROR_MESSAGES = (
+    (Wfirex4StoppedError, "listen_stopped"),
+    (Wfirex4ConnectionError, "not_responding"),
+    (Wfirex4RefusedError, "command_refused"),
+    (Wfirex4Error, "invalid_response"),
+)
 
 # The sensor keys of any model.
 ALL_SENSORS = tuple(dict.fromkeys(k for s in MODEL_SENSORS.values() for k in s))
@@ -35,3 +51,13 @@ def model_sensors(model: Model | None) -> tuple[str, ...]:
     return tuple(
         key for key in ALL_SENSORS if all(key in s for s in MODEL_SENSORS.values())
     )
+
+
+def error_message(err: Wfirex4Error, host: str) -> dict[str, Any]:
+    """Return the translation of an error for its user, and log the error itself."""
+    _LOGGER.debug("Request to %s failed: %s", host, err)
+    return {
+        "translation_domain": DOMAIN,
+        "translation_key": next(k for c, k in _ERROR_MESSAGES if isinstance(err, c)),
+        "translation_placeholders": {"host": host},
+    }

@@ -49,14 +49,20 @@
     }
   },
   "exceptions": {
-    "emit_failed": {
-      "message": "赤外線コマンドを送信できませんでした: {error}"
-    },
     "unsupported_carrier": {
       "message": "このデバイスは 38 kHz で送信するため、{modulation} Hz のコマンドは送信できません。"
     },
-    "listen_failed": {
-      "message": "デバイスを受信状態にできませんでした: {error}"
+    "not_responding": {
+      "message": "{host} のデバイスが応答しません。電源と Wi-Fi 接続を確認してください。"
+    },
+    "invalid_response": {
+      "message": "{host} のデバイスから不正な応答がありました。"
+    },
+    "command_refused": {
+      "message": "{host} のデバイスが赤外線コマンドを受け付けませんでした。"
+    },
+    "listen_stopped": {
+      "message": "{host} のデバイスの受信は、始まる前に停止されました。"
     }
   }
 }

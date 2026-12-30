@@ -49,14 +49,20 @@
     }
   },
   "exceptions": {
-    "emit_failed": {
-      "message": "Failed to send the IR command: {error}"
-    },
     "unsupported_carrier": {
       "message": "The device sends on 38 kHz and cannot send a command for {modulation} Hz."
     },
-    "listen_failed": {
-      "message": "Failed to make the device listen: {error}"
+    "not_responding": {
+      "message": "The device at {host} is not responding. Check its power and Wi-Fi connection."
+    },
+    "invalid_response": {
+      "message": "The device at {host} sent an invalid response."
+    },
+    "command_refused": {
+      "message": "The device at {host} refused the IR command."
+    },
+    "listen_stopped": {
+      "message": "Listening on the device at {host} was stopped before it started."
     }
   }
 }

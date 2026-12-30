@@ -22,7 +22,7 @@ from infrared_protocols.commands.nec import NECCommand
 
 from custom_components.rs_wfirex4.protocol import timings_to_wave, wave_to_timings
 
-from .common import MockDevice, mock_entry, setup_entry
+from .common import NOT_RESPONDING, REFUSED, MockDevice, mock_entry, setup_entry
 
 EMITTER = "infrared.test_infrared"
 RECEIVER = "infrared.test_infrared_receiver"
@@ -93,14 +93,15 @@ async def test_emitter_sends_only_carriers_near_its_38_khz(
     assert len(mock_device.waves) == sent
 
 
-@pytest.mark.parametrize("status", [1, None])
+@pytest.mark.parametrize(("status", "message"), [(1, REFUSED), (None, NOT_RESPONDING)])
 async def test_emitter_reports_a_send_the_device_refuses_or_does_not_answer(
-    hass: HomeAssistant, mock_device: MockDevice, entry, status
+    hass: HomeAssistant, mock_device: MockDevice, entry, status, message
 ) -> None:
     mock_device.send_status = status
 
-    with pytest.raises(HomeAssistantError):
+    with pytest.raises(HomeAssistantError) as error:
         await async_send_command(hass, EMITTER, RawCommand(38000))
+    assert str(error.value) == message
 
 
 async def test_each_window_passes_its_signal_to_the_receiver(
@@ -180,10 +181,11 @@ async def test_turning_on_a_device_that_does_not_answer_fails(
 ) -> None:
     await mock_device.stop()
 
-    with pytest.raises(HomeAssistantError):
+    with pytest.raises(HomeAssistantError) as error:
         await turn(hass, "turn_on")
     await settle(hass)
 
+    assert str(error.value) == NOT_RESPONDING
     assert hass.states.get(SWITCH).state == STATE_OFF
     assert not capturing(hass)
 

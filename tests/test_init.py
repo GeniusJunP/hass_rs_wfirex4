@@ -4,6 +4,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     CONF_MAC,
     CONF_NAME,
@@ -24,7 +25,16 @@ from custom_components.rs_wfirex4.const import (
     DOMAIN,
 )
 
-from .common import HOST, MAC, MockDevice, mock_entry, sensor_payload, setup_entry
+from .common import (
+    HOST,
+    INVALID_RESPONSE,
+    MAC,
+    NOT_RESPONDING,
+    MockDevice,
+    mock_entry,
+    sensor_payload,
+    setup_entry,
+)
 
 SENSORS = {
     "sensor.test_temperature",
@@ -90,16 +100,32 @@ async def test_missed_answers_are_retried_within_an_update(
 async def test_device_that_stops_answering_comes_back(
     hass: HomeAssistant, mock_device: MockDevice
 ) -> None:
-    entry = await setup_entry(hass, mock_entry())
+    # The entry tells why it waits, in words that say what to check.
+    await mock_device.stop()
+    entry = mock_entry()
+    entry.add_to_hass(hass)
+    with NO_RETRY_WAIT:
+        await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert entry.reason == NOT_RESPONDING
+
+    await mock_device.start()
+    await hass.config_entries.async_reload(entry.entry_id)
     coordinator = entry.runtime_data.coordinator
 
     await mock_device.stop()
     with NO_RETRY_WAIT:
         await coordinator.async_refresh()
     assert temperature(hass) == STATE_UNAVAILABLE
+    assert str(coordinator.last_exception) == NOT_RESPONDING
+
+    await mock_device.start()
+    mock_device.sensor = b"\x18\x00"  # shorter than the readings
+    with NO_RETRY_WAIT:
+        await coordinator.async_refresh()
+    assert str(coordinator.last_exception) == INVALID_RESPONSE
 
     mock_device.sensor = sensor_payload(temperature=19.0)
-    await mock_device.start()
     await coordinator.async_refresh()
     assert temperature(hass) == "19.0"
 

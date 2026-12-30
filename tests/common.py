@@ -22,6 +22,13 @@ HOST = "127.0.0.1"
 # The port of the device, written out so that a changed port fails the tests.
 PORT = 60001
 
+# What Home Assistant shows for each failure, which drops a final period.
+NOT_RESPONDING = (
+    f"The device at {HOST} is not responding. Check its power and Wi-Fi connection"
+)
+INVALID_RESPONSE = f"The device at {HOST} sent an invalid response"
+REFUSED = f"The device at {HOST} refused the IR command"
+
 
 def sensor_payload(
     temperature: float = 22.4, humidity: float = 45.6, light: int = 120

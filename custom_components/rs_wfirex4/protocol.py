@@ -35,6 +35,10 @@ class Wfirex4ProtocolError(Wfirex4Error):
     """Raised when a response from the device is malformed or reports a failure."""
 
 
+class Wfirex4RefusedError(Wfirex4ProtocolError):
+    """Raised when the device answers a send command with a failure status."""
+
+
 class Wfirex4NothingLearnedError(Wfirex4ProtocolError):
     """Raised when the device answers a learn command without a signal."""
 
@@ -111,7 +115,7 @@ def parse_send_response(data: bytes) -> None:
     """Raise unless the device accepted a send command."""
     payload = parse_frame(data, CMD_SEND)
     if payload[1:2] != bytes([STATUS_OK]):
-        raise Wfirex4ProtocolError(f"Send failed with status {payload[1:2].hex()}")
+        raise Wfirex4RefusedError(f"Send failed with status {payload[1:2].hex()}")
 
 
 def parse_learn_response(data: bytes) -> bytes:

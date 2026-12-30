@@ -100,6 +100,10 @@ class Wfirex4Client:
                 if not chunk:
                     break
                 data += chunk
+            if not data:
+                raise Wfirex4ConnectionError(
+                    f"{self.host}:{self.port} closed the connection without an answer"
+                )
             return data
         finally:
             writer.close()

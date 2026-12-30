@@ -10,8 +10,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import Wfirex4ConfigEntry, Wfirex4Data
-from .const import DOMAIN
 from .entity import Wfirex4Entity
+from .helpers import error_message
 from .protocol import Wfirex4Error, Wfirex4NothingLearnedError
 from .receiver import Wfirex4StoppedError
 
@@ -38,6 +38,7 @@ class Wfirex4ListenSwitch(Wfirex4Entity, SwitchEntity):
         """Initialize the switch."""
         super().__init__(data, "listen", "Listen")
         self._receiver = data.receiver
+        self._host = data.client.host
 
     @property
     def is_on(self) -> bool:
@@ -60,11 +61,7 @@ class Wfirex4ListenSwitch(Wfirex4Entity, SwitchEntity):
         try:
             task = await self._receiver.async_listen()
         except Wfirex4Error as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="listen_failed",
-                translation_placeholders={"error": str(err)},
-            ) from err
+            raise HomeAssistantError(**error_message(err, self._host)) from err
         task.add_done_callback(self._on_window_closed)
 
     async def async_turn_off(self, **kwargs: Any) -> None:

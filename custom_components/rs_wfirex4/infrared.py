@@ -17,6 +17,7 @@ from . import Wfirex4ConfigEntry, Wfirex4Data
 from .const import DOMAIN
 from .coordinator import Wfirex4Coordinator
 from .entity import Wfirex4Entity
+from .helpers import error_message
 from .protocol import Wfirex4Error, timings_to_wave, wave_to_timings
 
 # The device sends on a fixed 38 kHz carrier (https://gcd.org/blog/2020/09/1357/).
@@ -65,11 +66,7 @@ class Wfirex4InfraredEmitter(Wfirex4Entity, InfraredEmitterEntity):
                 timings_to_wave(command.get_raw_timings())
             )
         except Wfirex4Error as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="emit_failed",
-                translation_placeholders={"error": str(err)},
-            ) from err
+            raise HomeAssistantError(**error_message(err, self._client.host)) from err
 
 
 class Wfirex4InfraredReceiver(
