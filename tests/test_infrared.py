@@ -19,7 +19,11 @@ from infrared_protocols.commands import Command
 from infrared_protocols.commands.fujitsu_ac import FujitsuAcCommand, FujitsuAcMode
 from infrared_protocols.commands.nec import NECCommand
 
-from custom_components.rs_wfirex4.protocol import timings_to_wave, wave_to_timings
+from custom_components.rs_wfirex4.protocol import (
+    MAX_WAVE_SIZE,
+    timings_to_wave,
+    wave_to_timings,
+)
 
 from .common import NOT_RESPONDING, REFUSED, MockDevice, mock_entry, setup_entry
 
@@ -32,11 +36,12 @@ WAVE = bytes([90, 45, 6, 6, 6, 17])
 class RawCommand(Command):
     """A command of fixed timings on a given carrier."""
 
-    def __init__(self, modulation: int) -> None:
+    def __init__(self, modulation: int, timings: tuple[int, ...] = (9000, -4500, 560)) -> None:
         super().__init__(modulation=modulation)
+        self._timings = timings
 
     def get_raw_timings(self) -> list[int]:
-        return [9000, -4500, 560, -560]
+        return list(self._timings)
 
 
 @pytest.fixture
@@ -88,6 +93,27 @@ async def test_emitter_sends_only_carriers_near_its_38_khz(
     else:
         with pytest.raises(HomeAssistantError):
             await async_send_command(hass, EMITTER, RawCommand(modulation))
+
+    assert len(mock_device.waves) == sent
+
+
+@pytest.mark.parametrize(("size", "sent"), [(MAX_WAVE_SIZE, True), (MAX_WAVE_SIZE + 1, False)])
+async def test_emitter_refuses_a_command_that_does_not_fit_in_a_frame(
+    hass: HomeAssistant, mock_device: MockDevice, entry, size, sent
+) -> None:
+    # An odd number of intervals, ending with the carrier on, is one byte each; two
+    # bytes make the one that is longer than 25.5 ms.
+    timings = [500 if n % 2 == 0 else -500 for n in range(size - 1 + size % 2)]
+    if size % 2 == 0:
+        timings[0] = 30_000
+    command = RawCommand(38000, tuple(timings))
+    assert len(timings_to_wave(command.get_raw_timings())) == size
+
+    if sent:
+        await async_send_command(hass, EMITTER, command)
+    else:
+        with pytest.raises(HomeAssistantError):
+            await async_send_command(hass, EMITTER, command)
 
     assert len(mock_device.waves) == sent
 

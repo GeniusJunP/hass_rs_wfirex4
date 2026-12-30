@@ -61,6 +61,9 @@
     },
     "command_refused": {
       "message": "The device at {host} refused the IR command."
+    },
+    "command_too_long": {
+      "message": "The IR command is too long to send."
     }
   }
 }
