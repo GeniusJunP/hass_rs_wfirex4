@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from pytest_socket import socket_allow_hosts
 
 from custom_components.rs_wfirex4.const import (
     CONF_HUMI_OFFSET,
@@ -92,7 +93,9 @@ async def test_dhcp_does_not_offer_a_device_that_does_not_answer(
 async def test_dhcp_moves_a_device_to_its_new_address(
     hass: HomeAssistant, mock_device: MockDevice
 ) -> None:
-    # "localhost" and HOST are two addresses of the one simulated device.
+    # "localhost" and HOST are two addresses of the one simulated device. Where
+    # "localhost" is ::1 first, connecting to it is refused and HOST is next.
+    socket_allow_hosts([HOST, "::1"])
     entry = await setup_entry(hass, mock_entry(host="localhost"))
 
     await discover(hass)
