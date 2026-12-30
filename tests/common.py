@@ -50,6 +50,9 @@ class MockDevice:
         self.sensor = sensor_payload()
         # The next sensor requests to close without an answer.
         self.missed_sensor_requests = 0
+        # Cleared to hold back the sensor responses, which keeps the device busy.
+        self.answer_sensor = asyncio.Event()
+        self.answer_sensor.set()
         # The status to answer a send with; None closes without an answer.
         self.send_status: int | None = 0
         self.waves: list[bytes] = []
@@ -63,6 +66,8 @@ class MockDevice:
         self._server = await asyncio.start_server(self._handle, HOST, PORT)
 
     async def stop(self) -> None:
+        # A response held back would keep the server from closing.
+        self.answer_sensor.set()
         if self._server is not None:
             self._server.close()
             await self._server.wait_closed()
@@ -85,6 +90,7 @@ class MockDevice:
         data = await reader.readexactly(3)
         payload = (data + await reader.readexactly(frame_size(data) - 3))[3:-1]
         if payload[0] == CMD_SENSOR:
+            await self.answer_sensor.wait()
             if self.missed_sensor_requests:
                 self.missed_sensor_requests -= 1
             else:

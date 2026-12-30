@@ -8,13 +8,11 @@ from homeassistant.helpers.device_registry import DeviceInfo, format_mac
 from .client import Wfirex4ConnectionError
 from .const import DOMAIN, MANUFACTURER, MODEL_SENSORS, Model
 from .protocol import Wfirex4Error, Wfirex4RefusedError
-from .receiver import Wfirex4StoppedError
 
 _LOGGER = logging.getLogger(__name__)
 
 # The message a user sees for each error, most specific first.
 _ERROR_MESSAGES = (
-    (Wfirex4StoppedError, "listen_stopped"),
     (Wfirex4ConnectionError, "not_responding"),
     (Wfirex4RefusedError, "command_refused"),
     (Wfirex4Error, "invalid_response"),

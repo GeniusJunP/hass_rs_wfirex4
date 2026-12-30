@@ -61,9 +61,6 @@
     },
     "command_refused": {
       "message": "The device at {host} refused the IR command."
-    },
-    "listen_stopped": {
-      "message": "Listening on the device at {host} was stopped before it started."
     }
   }
 }

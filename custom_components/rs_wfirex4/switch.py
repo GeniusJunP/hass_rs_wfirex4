@@ -56,11 +56,17 @@ class Wfirex4ListenSwitch(Wfirex4Entity, SwitchEntity):
         )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Make the device listen; return once it has the learn command."""
+        """Make the device listen.
+
+        Returns once the device has the learn command, or once listening was
+        turned off before that.
+        """
         if self._receiver.listening:
             return
         try:
             task = await self._receiver.async_listen()
+        except Wfirex4StoppedError:
+            return
         except Wfirex4Error as err:
             raise HomeAssistantError(**error_message(err, self._host)) from err
         task.add_done_callback(self._on_window_closed)

@@ -61,9 +61,6 @@
     },
     "command_refused": {
       "message": "{host} のデバイスが赤外線コマンドを受け付けませんでした。"
-    },
-    "listen_stopped": {
-      "message": "{host} のデバイスの受信は、始まる前に停止されました。"
     }
   }
 }

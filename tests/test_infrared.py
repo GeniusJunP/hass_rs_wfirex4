@@ -162,6 +162,26 @@ async def test_turning_off_closes_the_window_at_once_and_quietly(
     assert not own_logs(caplog)
 
 
+async def test_turning_off_before_the_device_listens_is_not_a_failure(
+    hass: HomeAssistant, mock_device: MockDevice, entry
+) -> None:
+    # The learn command waits for the sensor polling to finish.
+    mock_device.answer_sensor.clear()
+    polling = asyncio.create_task(entry.runtime_data.coordinator.async_refresh())
+    await asyncio.sleep(0.05)
+    turning_on = asyncio.create_task(turn(hass, "turn_on"))
+    await asyncio.sleep(0.05)
+    assert not turning_on.done()
+
+    await turn(hass, "turn_off")
+    await turning_on
+
+    mock_device.answer_sensor.set()
+    await polling
+    assert mock_device.learn_requests == 0
+    assert hass.states.get(SWITCH).state == STATE_OFF
+
+
 async def test_turning_on_while_listening_sends_no_second_command(
     hass: HomeAssistant, mock_device: MockDevice, entry
 ) -> None:
